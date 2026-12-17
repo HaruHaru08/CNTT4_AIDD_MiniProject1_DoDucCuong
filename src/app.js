@@ -41,6 +41,79 @@ function run(params) {
     return { code: 0, lines: books.map((book) => bookLine(book, loans)) };
   }
 
+  if (command === "borrow") {
+    const bookCode = normalizeCode(params[1]);
+    const readerCode = normalizeCode(params[2]);
+
+    if (!bookCode || !readerCode) {
+      return {
+        code: 1,
+        errors: ["Cách dùng: node src/app.js borrow <mã sách> <mã bạn đọc>"],
+      };
+    }
+
+    const books = readData("books");
+    const readers = readData("readers");
+    const loans = readData("loans");
+    const book = books.find((item) => item.code.toUpperCase() === bookCode);
+    if (!book) {
+      return { code: 1, errors: [`Không có sách ${bookCode}`] };
+    }
+
+    const reader = readers.find(
+      (item) => item.code.toUpperCase() === readerCode,
+    );
+    if (!reader) {
+      return { code: 1, errors: [`Không có bạn đọc ${readerCode}`] };
+    }
+
+    const activeLoans = loans.filter(
+      (loan) =>
+        loan.reader.toUpperCase() === readerCode && loan.return_date === null,
+    );
+    const hasOverdue = activeLoans.some((loan) => loan.due_date < today());
+    if (hasOverdue) {
+      return {
+        code: 1,
+        errors: [`${readerCode} có sách quá hạn, cần trả trước khi mượn`],
+      };
+    }
+
+    if (activeLoans.length >= 3) {
+      return {
+        code: 1,
+        errors: [`${readerCode} đang mượn 3 cuốn, không mượn thêm được`],
+      };
+    }
+
+    if (availableCopies(book, loans) <= 0) {
+      return { code: 1, errors: [`Sách ${bookCode} đã hết bản`] };
+    }
+
+    const maxNumber = loans.reduce((max, loan) => {
+      const number = Number(String(loan.code).replace(/^PM/, ""));
+      return Number.isFinite(number) ? Math.max(max, number) : max;
+    }, 0);
+    const newCode = `PM${String(maxNumber + 1).padStart(3, "0")}`;
+    const borrowDate = today();
+    const dueDate = addDays(borrowDate, 14);
+    loans.push({
+      code: newCode,
+      book: book.code,
+      reader: reader.code,
+      borrow_date: borrowDate,
+      due_date: dueDate,
+      return_date: null,
+    });
+    writeData("loans", loans);
+    return {
+      code: 0,
+      lines: [
+        `Đã tạo phiếu ${newCode}: ${book.code} cho ${reader.code}, hạn trả ${formatDate(dueDate)}`,
+      ],
+    };
+  }
+
   return { code: 1, errors: USAGE };
 }
 
