@@ -172,6 +172,36 @@ function run(params) {
     return { code: 0, lines };
   }
 
+  if (command === "search") {
+    const keyword = params.slice(1).join(" ").trim();
+    if (!keyword) {
+      return {
+        code: 1,
+        errors: ["Cách dùng: node src/app.js search <từ khóa>"],
+      };
+    }
+
+    const normalizeSearch = (value) =>
+      String(value)
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .toLowerCase()
+        .replace(/[đĐ]/g, "d");
+    const needle = normalizeSearch(keyword);
+    const books = readData("books");
+    const loans = readData("loans");
+    const matches = books.filter((book) => {
+      const haystack = normalizeSearch(`${book.name} ${book.author}`);
+      return haystack.includes(needle);
+    });
+
+    if (!matches.length) {
+      return { code: 1, errors: [`Không tìm thấy sách phù hợp ${keyword}`] };
+    }
+
+    return { code: 0, lines: matches.map((book) => bookLine(book, loans)) };
+  }
+
   return { code: 1, errors: USAGE };
 }
 
